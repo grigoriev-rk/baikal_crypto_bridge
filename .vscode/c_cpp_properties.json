@@ -1,0 +1,47 @@
+{
+    "configurations": [
+        {
+            "name": "Baikal_BE-U1000_RISC-V",
+            "includePath": [
+                "${workspaceFolder}/firmware/**",
+                "${workspaceFolder}/firmware/wizchip",
+                "${workspaceFolder}/SDK/Drivers/BASIS/Core/Include",
+                "${workspaceFolder}/SDK/Drivers/BASIS/Device/BMCU/Include",
+                "${workspaceFolder}/SDK/Drivers/HAL/Inc",
+                "${workspaceFolder}/SDK/BSP/EVU_LI_2_1",
+                "${workspaceFolder}/SDK/BSP/Components/**",
+                "${workspaceFolder}/SDK/Middlewares/Third_Party/TinyUSB/src",
+                "${workspaceFolder}/SDK/Middlewares/Third_Party/TinyUSB/hw",
+                "${workspaceFolder}/SDK/Middlewares/Third_Party/TinyUSB/hw/bsp/bmcu",
+                "${workspaceFolder}/SDK/Tools/toolchain/riscv32-none-elf/newlib-nano/riscv32-none-elf/include",
+                "${workspaceFolder}/SDK/Tools/toolchain/riscv32-none-elf/lib/gcc/riscv32-none-elf/15.2.0/include"
+            ],
+            "defines": [
+                "BE_U1000",
+                "MCU_MODEL=\"BE_U1000\"",
+                "EVU_LI_2_1",
+                "BOARD=\"EVU_LI_2_1\"",
+                "CORE_0",
+                "CORE_NUM=\"CORE_0\"",
+                "CORE_BR350S1",
+                "_RV32_C0_",
+                "__riscv",
+                "__riscv_xlen=32",
+                "CFG_TUSB_MCU=OPT_MCU_BMCU",
+                "BOARD_TUD_MAX_SPEED=OPT_MODE_HIGH_SPEED",
+                "CFG_TUD_ENABLED=1",
+                "CFG_TUD_CDC=1"
+            ],
+            "compilerPath": "${workspaceFolder}/SDK/Tools/toolchain/riscv32-none-elf/bin/riscv32-none-elf-gcc.exe",
+            "cStandard": "c11",
+            "cppStandard": "gnu++17",
+            "intelliSenseMode": "gcc-arm",
+            "compilerArgs": [
+                "-mabi=ilp32f",
+                "-march=rv32imafcn_zicsr_zifencei_zba_zbb_zbc_zbkb_zbkc_zbkx_zbs_zknd_zkne_zknh_zksed_zksh_xflush_xgost",
+                "-specs=be_u1000_core0.specs"
+            ]
+        }
+    ],
+    "version": 4
+}

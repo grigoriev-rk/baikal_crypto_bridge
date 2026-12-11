@@ -1,0 +1,11 @@
+{
+  "target_ip": "127.0.0.1",
+  "target_port": 5006,
+  "mode": "pattern",
+  "file_path": "",
+  "camera_name": "<имя камеры dshow, например Integrated Camera>",
+  "bitrate_kbps": 1500,
+  "width": 640,
+  "height": 480,
+  "fps": 25
+}

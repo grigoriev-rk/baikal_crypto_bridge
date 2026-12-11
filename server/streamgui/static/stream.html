@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Источник — Криптошлюз Baikal</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+/* локальные формы (в общем style.css их нет — он под панель приёмника) */
+.form-row { display:flex; gap:14px; margin:10px 0; flex-wrap:wrap; align-items:center; }
+.form-row label { min-width:170px; color:var(--muted); font-size:14px; }
+.form-row input, .form-row select {
+    padding:8px 10px; border:1px solid #d5d8df; border-radius:8px;
+    font-size:14px; background:#fff; color:var(--text); min-width:220px;
+}
+.form-row input:focus, .form-row select:focus { outline:2px solid var(--accent); border-color:transparent; }
+.radio-row { display:flex; gap:18px; margin-bottom:6px; flex-wrap:wrap; }
+.radio-row label { font-size:14px; cursor:pointer; }
+.cmd-preview {
+    background:#161a24; color:#9fd49f; font-family:Consolas,monospace;
+    font-size:12px; padding:12px 14px; border-radius:8px; margin-top:10px;
+    white-space:pre-wrap; word-break:break-all; max-height:120px; overflow:auto;
+}
+</style>
+</head>
+<body>
+<nav class="sidebar">
+    <div class="logo">КРИПТОШЛЮЗ BAIKAL</div>
+    <a class="nav-item active" href="http://127.0.0.1:8085">Источник</a>
+    <a class="nav-item" href="http://127.0.0.1:8082">Приёмник (другой ПК)</a>
+    <a class="nav-item" href="http://127.0.0.1:8081">Сервер шлюза</a>
+    <a class="nav-item" href="http://127.0.0.1:8080">АРМ инициализации</a>
+</nav>
+
+<main class="content">
+    <h1>Источник</h1>
+    <div class="subtitle">Передача видео на криптошлюз Baikal BE-U1000 (UDP MPEG-TS) · цель <span id="target">—</span></div>
+
+    <div class="metrics">
+        <div class="metric" id="m-state-card">
+            <div class="m-title">Статус</div>
+            <div class="m-sub">процесс ffmpeg</div>
+            <div class="m-value"><span id="m-state">остановлен</span></div>
+            <div class="m-sub">uptime: <span id="m-uptime">0</span> с · рестартов: <span id="m-restarts">0</span></div>
+        </div>
+        <div class="metric blue">
+            <div class="m-title">Битрейт</div>
+            <div class="m-sub">исходящий поток</div>
+            <div class="m-value"><span id="m-kbps">0</span> <span class="m-unit">Кбит/с</span></div>
+            <div class="m-sub">muxrate: <span id="m-mux">—</span> Кбит/с (CBR)</div>
+        </div>
+        <div class="metric green">
+            <div class="m-title">Кадры</div>
+            <div class="m-sub">закодировано всего</div>
+            <div class="m-value"><span id="m-frames">0</span></div>
+            <div class="m-sub"><span id="m-fps">0.0</span> к/с · дублей: <span id="m-dup">0</span></div>
+        </div>
+        <div class="metric">
+            <div class="m-title">Скорость кодера</div>
+            <div class="m-sub">× к реальному времени (media time)</div>
+            <div class="m-value"><span id="m-speed">—</span></div>
+            <div class="m-sub">поток: <span id="m-outtime">0</span> с media · стенка: <span id="m-wall">0</span> с</div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>Параметры трансляции</h2>
+        <div class="p-sub">источник и цель; сохраняются в config.json и применяются при следующем старте</div>
+        <div class="radio-row" style="margin-top:10px;">
+            <label><input type="radio" name="mode" value="pattern" checked> Тест-паттерн</label>
+            <label><input type="radio" name="mode" value="file"> Файл</label>
+            <label><input type="radio" name="mode" value="camera"> Камера (DirectShow)</label>
+        </div>
+        <div class="form-row" id="row-file" hidden>
+            <label for="f-file">Путь к файлу</label>
+            <input id="f-file" type="text" placeholder="D:\video\clip.mp4">
+        </div>
+        <div class="form-row" id="row-camera" hidden>
+            <label for="f-camera">Камера</label>
+            <select id="f-camera"><option value="">— обновите список —</option></select>
+            <button class="btn" onclick="loadCameras()">Список камер</button>
+        </div>
+        <div class="form-row">
+            <label for="f-ip">Цель (IP шлюза)</label>
+            <input id="f-ip" type="text" value="10.50.1.10">
+            <label for="f-port" style="min-width:70px;">порт</label>
+            <input id="f-port" type="number" value="5006" style="min-width:100px;">
+        </div>
+        <div class="form-row">
+            <label for="f-br">Битрейт, Кбит/с</label>
+            <input id="f-br" type="number" value="1500" style="min-width:100px;">
+            <span class="p-sub">muxrate считается автоматически (+100k, CBR — грабль № 26)</span>
+        </div>
+        <div class="video-controls">
+            <button class="btn primary" id="b-start" onclick="doStart()">▶ Старт трансляции</button>
+            <button class="btn" onclick="doStop()">■ Стоп</button>
+            <button class="btn" id="b-check" onclick="doLoopback()">Проверить канал (loopback)</button>
+            <button class="btn" onclick="saveConfig()">Сохранить настройки</button>
+            <span class="badge" id="b-status">ffmpeg: —</span>
+        </div>
+        <div class="cmd-preview" id="cmd">команда…</div>
+        <div class="p-sub" id="pacer" hidden></div>
+    </div>
+
+    <div class="panel" id="preview-panel">
+        <h2>Локальное превью</h2>
+        <div class="p-sub">то, что реально захватывает ffmpeg (камера/файл/паттерн) — ДО кодера и UDP · 12 к/с, MJPEG</div>
+        <div class="video-window" id="preview-window">
+            <img id="preview-frame" alt="превью" hidden>
+            <div class="video-placeholder" id="preview-placeholder">
+                <div class="vp-icon">👁</div>
+                <div>превью выключено</div>
+                <div class="p-sub">нажмите «Включить превью»</div>
+            </div>
+        </div>
+        <div class="video-controls">
+            <button class="btn primary" id="pv-toggle" onclick="togglePreview()">Включить превью</button>
+            <span class="badge" id="pv-status">ffmpeg: —</span>
+            <span class="p-sub" style="margin-left:auto;">при старте трансляции превью гасится автоматически — камера не делится между процессами</span>
+        </div>
+    </div>
+
+    <div class="panels">
+        <div class="panel">
+            <h2>Журнал</h2>
+            <div class="p-sub">запуск/остановка, падения ffmpeg, хвост stderr</div>
+            <div class="event-log" id="events"><span class="t">—</span> ожидание событий…</div>
+        </div>
+        <div class="panel">
+            <h2>Самопроверка канала</h2>
+            <div class="p-sub">кнопка «Проверить канал»: 5-секундный прогон в loopback с UDP-sink — кодер и отправка без приёмника</div>
+            <div class="event-log" id="loopback">результат проверки появится здесь</div>
+        </div>
+    </div>
+</main>
+
+<script>
+/* ---------- загрузка конфига в форму ---------- */
+function fillForm(cfg) {
+    document.querySelectorAll('input[name=mode]').forEach(r => r.checked = (r.value === cfg.mode));
+    document.getElementById('f-file').value = cfg.file_path || '';
+    if (cfg.camera_name) {
+        const sel = document.getElementById('f-camera');
+        if (![...sel.options].some(o => o.value === cfg.camera_name)) {
+            sel.add(new Option(cfg.camera_name, cfg.camera_name, true, true));
+        }
+    }
+    document.getElementById('f-ip').value = cfg.target_ip;
+    document.getElementById('f-port').value = cfg.target_port;
+    document.getElementById('f-br').value = cfg.bitrate_kbps;
+    syncModeRows();
+}
+
+function collectForm() {
+    const mode = [...document.querySelectorAll('input[name=mode]')].find(r => r.checked).value;
+    return {
+        mode: mode,
+        file_path: document.getElementById('f-file').value.trim(),
+        camera_name: document.getElementById('f-camera').value,
+        target_ip: document.getElementById('f-ip').value.trim(),
+        target_port: parseInt(document.getElementById('f-port').value) || 5006,
+        bitrate_kbps: parseInt(document.getElementById('f-br').value) || 1500,
+    };
+}
+
+function syncModeRows() {
+    const mode = [...document.querySelectorAll('input[name=mode]')].find(r => r.checked).value;
+    document.getElementById('row-file').hidden = mode !== 'file';
+    document.getElementById('row-camera').hidden = mode !== 'camera';
+}
+document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = syncModeRows);
+
+async function api(path, body) {
+    const r = await fetch(path, body ? {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+    } : {method: 'POST'});
+    return r.json();
+}
+
+/* ---------- кнопки ---------- */
+/* Дать супервизору время диагностировать мгновенное падение ffmpeg
+   (камера открылась, но кадры не идут) — потом показать подсказку. */
+const START_PROBE_MS = 3500;
+
+function lastEventHint(s) {
+    const ev = (s.events || [])[0];
+    return ev ? ev[1] : '';
+}
+
+async function doStart() {
+    await api('/api/config', collectForm());   // сохранить форму перед стартом
+    const res = await api('/api/start');
+    if (!res.ok) { alert('Не запущено: ' + res.error); return; }
+    refresh();
+    await new Promise(r => setTimeout(r, START_PROBE_MS));
+    const s = await fetch('/api/stats').then(r => r.json());
+    if (!s.running && !s.want_running) {
+        alert('ffmpeg не запустился.\n' + lastEventHint(s) +
+              '\n\nПодробности — в журнале на странице.');
+    }
+    refresh();
+}
+
+async function doStop() {
+    await api('/api/stop');
+    refresh();
+}
+
+async function doLoopback() {
+    const box = document.getElementById('loopback');
+    const btn = document.getElementById('b-check');
+    btn.disabled = true;
+    box.innerHTML = '<span class="t">—</span> проверка (5 с)…';
+    try {
+        const res = await api('/api/loopback');
+        box.innerHTML = res.ok
+            ? `<div><span class="t">OK</span> датаграмм: ${res.datagrams} · ` +
+              `${res.bytes} Б · ~${res.kbps} Кбит/с — кодер и UDP работают</div>`
+            : `<div><span class="t">FAIL</span> ${res.error || res.note || 'датаграмм нет'}</div>`;
+    } catch (e) {
+        box.innerHTML = '<span class="t">FAIL</span> ' + e;
+    }
+    btn.disabled = false;
+}
+
+async function loadCameras() {
+    const sel = document.getElementById('f-camera');
+    sel.innerHTML = '<option value="">сканирование…</option>';
+    try {
+        const res = await fetch('/api/cameras').then(r => r.json());
+        sel.innerHTML = '';
+        if (!res.cameras || !res.cameras.length) {
+            sel.add(new Option('камеры не найдены', ''));
+            if (res.note) alert(res.note);
+            return;
+        }
+        res.cameras.forEach(c => sel.add(new Option(c, c)));
+    } catch (e) {
+        sel.innerHTML = '<option value="">ошибка: ' + e + '</option>';
+    }
+}
+
+async function saveConfig() {
+    const r = await api('/api/config', collectForm());
+    alert(r.ok ? 'Настройки сохранены (config.json)' : 'Ошибка сохранения: ' + (r.error || '?'));
+}
+
+/* ---------- локальное превью ---------- */
+let pvOn = false;
+
+async function togglePreview() {
+    const img = document.getElementById('preview-frame');
+    const ph  = document.getElementById('preview-placeholder');
+    const btn = document.getElementById('pv-toggle');
+    if (pvOn) {
+        await api('/api/preview/stop');
+        pvOn = false;
+        img.hidden = true; img.src = '';
+        ph.hidden = false;
+        btn.textContent = 'Включить превью';
+        btn.classList.add('primary');
+    } else {
+        btn.disabled = true;
+        await api('/api/config', collectForm());   // превью берёт текущие режим/камеру
+        const r = await api('/api/preview/start');
+        btn.disabled = false;
+        if (!r.ok) { alert('Превью: ' + r.error); return; }
+        pvOn = true;
+        ph.hidden = true; img.hidden = false;
+        img.src = '/preview/mjpeg?ts=' + Date.now();
+        btn.textContent = 'Выключить превью';
+        btn.classList.remove('primary');
+        // если ffmpeg умер сразу (камера не отдаёт кадры) — показать причину
+        setTimeout(async () => {
+            const s = await fetch('/api/stats').then(r => r.json());
+            if (pvOn && !s.preview.running) {
+                resetPreviewUi();
+                alert('Превью не работает.\n' + lastEventHint(s) +
+                      '\n\nПодробности — в журнале на странице.');
+            }
+        }, START_PROBE_MS);
+    }
+}
+
+function resetPreviewUi() {
+    pvOn = false;
+    const img = document.getElementById('preview-frame');
+    const ph  = document.getElementById('preview-placeholder');
+    const btn = document.getElementById('pv-toggle');
+    img.hidden = true; img.src = '';
+    ph.hidden = false;
+    btn.textContent = 'Включить превью';
+    btn.classList.add('primary');
+}
+
+function refreshPreview(s) {
+    const pv = s.preview || {};
+    const badge = document.getElementById('pv-status');
+    const btn = document.getElementById('pv-toggle');
+    if (pvOn && !pv.running) {
+        resetPreviewUi();   // погашено сервером (старт трансляции / watchdog)
+    }
+    if (s.running) {
+        btn.disabled = true;
+        badge.textContent = 'превью недоступно при трансляции';
+        badge.style.background = 'var(--gray-bg)';
+    } else if (pvOn && pv.running) {
+        btn.disabled = false;
+        badge.textContent = 'ffmpeg: работает · кадров: ' + pv.frames;
+        badge.style.background = 'var(--green)';
+    } else {
+        btn.disabled = false;
+        badge.textContent = 'ffmpeg: выключен';
+        badge.style.background = '';
+    }
+}
+
+/* ---------- периодическое обновление ---------- */
+function fmt(n, d = 0) { return Number(n).toLocaleString('ru-RU', {maximumFractionDigits: d}); }
+
+async function refresh() {
+    try {
+        const s = await fetch('/api/stats').then(r => r.json());
+        // ВАЖНО: форму здесь НЕ перезаливаем (fillForm только в init()),
+        // иначе каждая секунда сбивает ввод пользователя
+        const st = document.getElementById('b-status');
+        const badge = document.getElementById('m-state');
+        if (s.running) {
+            badge.textContent = 'работает';
+            document.getElementById('m-state-card').style.background = 'var(--green-bg)';
+            st.textContent = 'ffmpeg: работает (PID ' + s.pid + ')';
+            st.style.background = 'var(--green)';
+        } else if (s.want_running) {
+            badge.textContent = 'перезапуск…';
+            document.getElementById('m-state-card').style.background = 'var(--yellow-bg)';
+            st.textContent = 'ffmpeg: автоперезапуск';
+            st.style.background = 'var(--yellow)';
+        } else {
+            badge.textContent = s.ffmpeg_found ? 'ffmpeg: остановлен' : 'ffmpeg не найден';
+            document.getElementById('m-state-card').style.background = '';
+            st.style.background = '';
+        }
+        document.getElementById('m-uptime').textContent = fmt(s.uptime_s);
+        document.getElementById('m-restarts').textContent = s.restarts;
+        document.getElementById('m-kbps').textContent = s.running ? fmt(s.bitrate_kbps) : '0';
+        document.getElementById('m-mux').textContent = s.muxrate_kbps;
+        document.getElementById('m-frames').textContent = s.running ? fmt(s.frame) : '—';
+        document.getElementById('m-fps').textContent = s.running ? fmt(s.fps, 1) : '—';
+        document.getElementById('m-dup').textContent = s.dup_frames;
+        document.getElementById('m-speed').textContent = s.running ? s.speed : '—';
+        document.getElementById('m-outtime').textContent = fmt(s.out_time_s, 1);
+        document.getElementById('m-wall').textContent = fmt(s.uptime_s);
+        document.getElementById('target').textContent = s.cfg.target_ip + ':' + s.cfg.target_port;
+        document.getElementById('cmd').textContent = '$ ' + s.command;
+        const pc = s.pacer;
+        const pel = document.getElementById('pacer');
+        if (pc) {
+            let t = `пейсер (${s.transport || 'udp'}): принято ` +
+                    `${fmt(pc.rx)} → отправлено ${fmt(pc.tx)}` +
+                    ` · очередь макс ${pc.qmax}`;
+            if (pc.drop || pc.err) t += ` · ⚠ отброшено ${pc.drop + pc.err}`;
+            // № 55: телеметрия душения (только pipe-транспорт)
+            if (pc.read_stalls != null) {
+                t += ` · паузы входа >100 мс: ${pc.read_stalls}` +
+                     ` (макс ${fmt(pc.read_gap_max_ms || 0)} мс)` +
+                     ` · лаг отправки макс ${fmt(pc.sched_lag_max_ms || 0, 1)} мс`;
+            }
+            pel.textContent = t;
+            pel.hidden = false;
+        } else {
+            pel.hidden = true;
+        }
+        const el = document.getElementById('events');
+        el.innerHTML = s.events.map(e => {
+            const d = new Date(e[0] * 1000);
+            return `<div><span class="t">${d.toLocaleTimeString('ru-RU')}</span>${e[1]}</div>`;
+        }).join('') || '<span class="t">—</span> ожидание событий…';
+        refreshPreview(s);
+    } catch (e) { /* сервер недоступен */ }
+}
+/* начальное заполнение формы — ровно ОДИН раз */
+async function init() {
+    try {
+        const s = await fetch('/api/stats').then(r => r.json());
+        fillForm(s.cfg);
+    } catch (e) {}
+    refresh();
+}
+init();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
+

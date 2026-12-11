@@ -1,0 +1,83 @@
+# ============================================================
+# baikal_project — что не попадает в репозиторий
+# ============================================================
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- Секреты и машинно-локальные конфиги (НЕ публиковать) ---
+# .env — локальные настройки/ключи (шаблон: .env.example — коммитится)
+.env
+# Ключевые пары WG-прототипа (аналог eFlash-слотов; на Этапе 4 раздаёт АРМ)
+server/crypto/wg_keys.json
+# Ключ MGM-прототипа (Этап 2 software; на Этапе 4 раздаёт АРМ)
+server/key.json
+server/crypto/key.json
+term_try*
+
+# --- Артефакты сборки прошивки ---
+firmware/output/
+
+# --- Логи и одноразовые артефакты диагностических сессий ---
+# Осмысленные итоги переносатся в docs/development_history.md (№ ...)
+*.log
+server/*.txt
+*.pcapng
+server/manual.bin
+ts_dump.ts
+Screenshot*.png
+*.exe
+*.err
+tools/out/
+tests/out_gwcfg/
+tests/out_gwctl/
+
+# --- SDK/тулчейн: РЕШЕНИЕ НА GIT-ДЕНЬ ---
+# Вариант А (как в README «тулчейн поставляется с репозиторием»): оставить
+# раскомментированной ПУСТУЮ строку ниже — репозиторий вырастет на ~1 ГБ.
+# Вариант Б (рекомендую): SDK держать локально / раздавать отдельным архивом,
+# тогда раскомментировать строку.
+SDK/
+
+
+# runtime state АРМ/платы (генерируется, стартовый дефолт = CONFIG + passthrough)
+server/board_config.json
+server/webgui/arm_init_state.json
+server/soak2_data.csv
+
+# № 74/75: артефакты живых сессий (архивы сборок, кадры регресса, лог CDC,
+# командный файл СШ, случайно созданный в корне)
+firmware/archive/
+tests/c_out_*.bin
+server/crypto/dll_build.txt
+server/cdclogger.out
+server/test_video.ts
+/live70_cmd.txt
+
+# runtime-конфиги стенда (публичные ключи платы, пиры, настройки GUI) —
+# в git идут только *_example-шаблоны
+server/board_keys.json
+server/gs_config.json
+server/streamgui/config.json
+
+# ============================================================
+# Публикация: локальная расширенная версия README
+README_local.md
+
+# ============================================================
+# Публикация: в репозиторий попадают только основные описательные
+# доки (обзор, архитектура, руководства, схемы, форматы, ключи,
+# соединения, производительность). Служебные материалы сессий —
+# только локально.
+# ============================================================
+docs/development_history.md
+docs/board_session_checklist.md
+docs/agent_instructions_token_economy.md
+docs/chrome_bug_runbook.md
+docs/gost_wireguard_research.md
+docs/diff_comands.txt
+docs/presents/
+docs/reference/

@@ -1,0 +1,20 @@
+# Зависимости ПО серверной части проекта «Криптошлюз Baikal»
+# Установка: pip install -r requirements.txt
+# (рекомендуется в отдельном виртуальном окружении:
+#   python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt)
+#
+# Что где используется:
+#   webgui     — панель приёмника/СШ/АРМ (python -m webgui, из server/)
+#   streamgui  — панель источника (python -m streamgui, из server/)
+#   Панели работают на стандартной библиотеке + fastapi/uvicorn.
+#   ffmpeg НЕ из pip: положить ffmpeg.exe в %LOCALAPPDATA%\baikal_tools\
+#   (или указать каталог в .env: BAIKAL_FFMPEG_DIR=..., либо любой путь,
+#   где его найдёт shutil.which) — нужен для streamgui и окна видео webgui.
+#   Настройки всех модулей — переменные BAIKAL_*: полный список с описанием
+#   в .env.example (скопировать в .env; в git не попадает — там секреты).
+#   Регресс перед заливкой/коммитом: python server/tools_selfcheck.py
+
+# Версии закреплены по факту установки .venv 2026-11-26 (Python 3.14, журнал № 57);
+# транзитивные зависимости (starlette/pydantic/click/h11/anyio) ставятся pip-ом автоматически.
+fastapi==0.165.0
+uvicorn==0.54.0

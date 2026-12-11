@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "wg": {},
+  "peers": [
+    {
+      "name": "gw-board-XX",
+      "pub_key": "02<66 hex: публичный ключ платы — из server/board_keys.json после accept>"
+    },
+    {
+      "name": "gw-emu-prototype",
+      "pub_key": "02<66 hex: публичный ключ эмулятора — из server/crypto/wg_keys.json>"
+    }
+  ],
+  "data": {}
+}

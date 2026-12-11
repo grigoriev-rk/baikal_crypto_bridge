@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Сервер шлюза — Криптошлюз Baikal</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav class="sidebar">
+    <div class="logo">КРИПТОШЛЮЗ BAIKAL</div>
+    <a class="nav-item" href="http://127.0.0.1:8082">Приёмник</a>
+    <a class="nav-item active" href="http://127.0.0.1:8081">Сервер шлюза</a>
+    <a class="nav-item" href="http://127.0.0.1:8080">АРМ инициализации</a>
+</nav>
+
+<main class="content">
+    <h1>Сервер шлюза</h1>
+    <div class="subtitle">Этап 3: WG-туннель (Noise IKpsk2-GOST) · расшифровка → приёмник · канал управления gwctl № 60 · слушает <span id="gs-listen">—</span></div>
+
+    <div class="metrics">
+        <div class="metric blue">
+            <div class="m-title">Принято от шлюзов</div>
+            <div class="m-sub">датаграмм всего</div>
+            <div class="m-value"><span id="m-rx">0</span></div>
+            <div class="m-sub">битрейт: <span id="m-kbps">0.0</span> Кбит/с</div>
+        </div>
+        <div class="metric green">
+            <div class="m-title">Передано приёмнику</div>
+            <div class="m-sub">форвард на <span id="m-fwd">—</span></div>
+            <div class="m-value"><span id="m-fwdn">0</span></div>
+            <div class="m-sub">ошибок отправки: <span id="m-fwderr">0</span></div>
+        </div>
+        <div class="metric yellow">
+            <div class="m-title">Пиров (отправителей)</div>
+            <div class="m-sub">онлайн: <span id="m-online">0</span></div>
+            <div class="m-value"><span id="m-peers">0</span></div>
+            <div class="m-sub">Этап 3: здесь будут K_pub_GW и handshake</div>
+        </div>
+    </div>
+
+    <div class="panel" id="emu-panel">
+        <h2>Шлюз: <span id="emu-fw">—</span></h2>
+        <div class="p-sub">телеметрия платы/эмулятора (gateway_emu API :8086); на реальном стенде читается с USB CDC</div>
+        <div class="metrics" style="margin-top:8px;">
+            <div class="metric">
+                <div class="m-title">RX / TX</div>
+                <div class="m-value"><span id="emu-rx">0</span> / <span id="emu-tx">0</span></div>
+                <div class="m-sub">битрейт: <span id="emu-kbps">0</span> Кбит/с</div>
+            </div>
+            <div class="metric" id="emu-drop-card">
+                <div class="m-title">Drop (RX-буфер)</div>
+                <div class="m-value"><span id="emu-drop">0</span></div>
+                <div class="m-sub">буфер <span id="emu-buf">—</span> КБ · BUSY <span id="emu-busy">0</span>%</div>
+            </div>
+            <div class="metric">
+                <div class="m-title">Модель буфера</div>
+                <div class="m-value" style="font-size:20px;"><span id="emu-ver">—</span></div>
+                <div class="m-sub">
+                    <button class="btn" style="padding:4px 10px;font-size:12px;" onclick="setBuffer(8)">8 КБ (v7)</button>
+                    <button class="btn" style="padding:4px 10px;font-size:12px;" onclick="setBuffer(14)">14 КБ (v8)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panels">
+        <div class="metric" id="crypto-card" style="border-top:3px solid var(--blue);">
+            <div class="m-title">Криптографическая защита</div>
+            <div class="m-sub" id="cr-algo">MGM «Кузнечик»</div>
+            <div class="m-value" style="font-size:24px;"><span id="cr-state">…</span></div>
+            <div class="m-sub">ключ <span id="cr-key">—</span> · расшифровано: <span id="cr-dec">0</span> · отказ тега: <span id="cr-af">0</span> · replay: <span id="cr-rp">0</span></div>
+        </div>
+        <div class="panel">
+            <h2>Allowlist звезды</h2>
+            <div class="p-sub">№ 63: разрешённые K_pub_GW (gs_config.json); пусто = legacy-пир GW из wg_keys.json</div>
+            <table>
+                <thead><tr><th>Имя</th><th>Отпечаток K_pub_GW</th></tr></thead>
+                <tbody id="al-body">
+                    <tr><td colspan="2" style="color:var(--muted)">— legacy: один пир GW —</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="panel">
+            <h2>Таблица шлюзов (звезда)</h2>
+            <div class="p-sub">Этап 1: отправители, виденные СШ; Этап 3: идентификация по K_pub_GW, статус сессии, handshake</div>
+            <table>
+                <thead><tr><th>Адрес</th><th>Статус</th><th>Пакетов</th><th>Байт</th><th>Активность</th></tr></thead>
+                <tbody id="peers-body">
+                    <tr><td colspan="5" style="color:var(--muted)">— нет данных —</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="panel">
+            <h2>Управление шлюзом (gwctl, внутри туннеля)</h2>
+            <div class="p-sub">№ 60: команды уходят wg-seal-ом на адрес WG-сессии; ответы (PONG/STATUS/ACK) приходят асинхронно и появляются в таблице</div>
+            <div style="margin:8px 0;">
+                <button class="btn" onclick="gwctlPing()">PING</button>
+                <button class="btn" onclick="gwctlStatus()">STATUS</button>
+                <button class="btn" onclick="gwctlReconfig()">RECONFIG буфер…</button>
+                <span id="gwc-status" style="margin-left:8px;color:var(--muted);">—</span>
+            </div>
+            <table>
+                <thead><tr><th>Кадр</th><th>Данные</th><th>Возраст</th></tr></thead>
+                <tbody id="gwc-body">
+                    <tr><td colspan="3" style="color:var(--muted)">— нет данных (нет WG-сессии?) —</td></tr>
+                </tbody>
+            </table>
+            <div class="event-log" id="gwc-logs" style="margin-top:8px;"></div>
+        </div>
+        <div class="panel">
+            <h2>Журнал</h2>
+            <div class="p-sub">запуск/остановка, события СШ и шлюза</div>
+            <div class="event-log" id="log"><span class="t">—</span> ожидание…</div>
+        </div>
+    </div>
+</main>
+
+<script>
+function fmt(n, d = 0) { return Number(n).toLocaleString('ru-RU', {maximumFractionDigits: d}); }
+
+async function setBuffer(kb) {
+    await fetch('http://127.0.0.1:8086/api/config', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({buffer_kb: kb})
+    });
+}
+
+// --- № 60: команды шлюзу внутри туннеля ---
+async function gwctlCmd(ep, body) {
+    const el = document.getElementById('gwc-status');
+    try {
+        const r = await fetch('/api/gwctl/' + ep, {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body || {})
+        });
+        const j = await r.json();
+        el.textContent = j.ok ?
+            ('отправлено, seq=' + j.seq + ' — ответ появится в таблице') :
+            ('ошибка: ' + (j.error || ('HTTP ' + r.status)));
+        el.style.color = j.ok ? 'var(--green)' : 'var(--red)';
+    } catch (e) {
+        el.textContent = 'ошибка сети: ' + e;
+        el.style.color = 'var(--red)';
+    }
+}
+function gwctlPing() { gwctlCmd('ping'); }
+function gwctlStatus() { gwctlCmd('status'); }
+function gwctlReconfig() {
+    const kb = prompt('buffer_kb для шлюза (8/14):', '8');
+    if (!kb) return;
+    gwctlCmd('reconfig', {patch: {board: {buffer_kb: parseInt(kb, 10)}}});
+}
+
+async function refresh() {
+    try {
+        const s = await (await fetch('/api/state')).json();
+        const gs = s.gs || {};
+        document.getElementById('gs-listen').textContent = gs.listen || '—';
+        document.getElementById('m-fwd').textContent = gs.fwd || '—';
+        document.getElementById('m-rx').textContent = fmt(gs.rx || 0);
+        document.getElementById('m-kbps').textContent = fmt(gs.bitrate_kbps || 0, 1);
+        document.getElementById('m-fwdn').textContent = fmt(gs.fwd_total || 0);
+        document.getElementById('m-fwderr').textContent = gs.fwd_err || 0;
+        const peers = gs.peers || [];
+        document.getElementById('m-peers').textContent = peers.length;
+        document.getElementById('m-online').textContent = peers.filter(p => p.online).length;
+        const body = document.getElementById('peers-body');
+        body.innerHTML = peers.length ? peers.map(p =>
+            `<tr><td>${p.addr}</td>` +
+            `<td>${p.online ? '<span style="color:var(--green);font-weight:600;">онлайн</span>' : 'offline'}</td>` +
+            `<td>${fmt(p.packets)}</td><td>${fmt(p.bytes)}</td>` +
+            `<td>${fmt(p.age_s, 1)} с назад</td></tr>`).join('')
+            : '<tr><td colspan="5" style="color:var(--muted)">— нет данных —</td></tr>';
+
+        const emu = s.emu;
+        const ep = document.getElementById('emu-panel');
+        // --- крипто-карточка (Этап 2) ---
+        const cr = gs.crypto || {};
+        const cc = document.getElementById('crypto-card');
+        if (cc) {
+            document.getElementById('cr-state').textContent =
+                cr.enabled ? 'АКТИВНА' : 'нет (DLL не найдена)';
+            document.getElementById('cr-state').style.color =
+                cr.enabled ? 'var(--green)' : 'var(--red)';
+            document.getElementById('cr-algo').textContent = cr.algo || '—';
+            document.getElementById('cr-key').textContent = cr.key_fp ?
+                cr.key_fp + '…' : '—';
+            document.getElementById('cr-dec').textContent = fmt(cr.dec_ok || 0);
+            document.getElementById('cr-af').textContent = fmt(cr.auth_fail || 0);
+            document.getElementById('cr-rp').textContent = fmt(cr.replay_drop || 0);
+            cc.style.background =
+                (cr.auth_fail || 0) > 0 ? 'var(--red-bg)' :
+                (cr.enabled ? 'var(--green-bg)' : 'var(--gray-bg)');
+        }
+        // крипто-бейдж эмулятора
+        const ecr = emu && emu.crypto;
+        const eb = document.getElementById('emu-crypto');
+        if (eb) eb.textContent = ecr ?
+            ('шифрует: ' + (ecr.mode || 'MGM') + ', key ' +
+             (ecr.key_fp || '—').slice(0, 8) + '…, enc ' +
+             fmt(ecr.enc_ok || 0)) : 'шифрование: н/д';
+        if (emu) {
+            ep.style.opacity = 1;
+            document.getElementById('emu-fw').textContent = emu.fw;
+            document.getElementById('emu-rx').textContent = fmt(emu.rx);
+            document.getElementById('emu-tx').textContent = fmt(emu.tx);
+            document.getElementById('emu-kbps').textContent = fmt(emu.bitrate_kbps, 1);
+            document.getElementById('emu-drop').textContent = fmt(emu.drop);
+            document.getElementById('emu-buf').textContent = emu.buffer_kb;
+            document.getElementById('emu-busy').textContent = fmt(emu.busy_pct, 1);
+            document.getElementById('emu-ver').textContent =
+                emu.buffer_kb >= 14 ? 'v8 (14 КБ)' : 'v7 (8 КБ)';
+            document.getElementById('emu-drop-card').style.background =
+                emu.drop > 0 ? 'var(--red-bg)' : 'var(--green-bg)';
+        } else {
+            ep.style.opacity = 0.45;
+            document.getElementById('emu-fw').textContent =
+                'эмулятор не запущен (python gateway_emu.py)';
+            document.getElementById('emu-drop-card').style.background = '';
+        }
+
+        // --- gwctl (№ 60): HELLO/TELEMETRY/ответы команд ---
+        const gwc = gs.gwctl || {};
+        const rows = [];
+        const age = t => t ? (fmt(Date.now() / 1000 - t, 1) + ' с назад') : '—';
+        if (gwc.hello) rows.push(['HELLO',
+            (gwc.hello.fw || '—') + ' · crc ' + (gwc.hello.cfg_crc32 || '—') +
+            ' · dev=' + gwc.hello.dev_mode +
+            ' · pt=' + gwc.hello.passthrough_enabled, age(gwc.hello.at)]);
+        if (gwc.telemetry) rows.push(['TELEMETRY',
+            'rx ' + fmt(gwc.telemetry.rx) + ' · tx ' + fmt(gwc.telemetry.tx) +
+            ' · drop ' + fmt(gwc.telemetry.drop) +
+            ' · buf ' + gwc.telemetry.buffer_kb +
+            ' КБ · busy ' + gwc.telemetry.busy_pct + '%',
+            age(gwc.telemetry.at)]);
+        if (gwc.last_pong) rows.push(['PONG (эхо)',
+            'seq ' + gwc.last_pong.seq, age(gwc.last_pong.at)]);
+        const lr = gwc.last_cmd_reply;
+        if (lr) rows.push([lr.type + ' (эхо)',
+            'seq ' + lr.seq + ' · ' +
+            JSON.stringify(lr.payload || {}).slice(0, 90), age(lr.at)]);
+        document.getElementById('gwc-body').innerHTML = rows.length ?
+            rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('') :
+            '<tr><td colspan="3" style="color:var(--muted)">— нет данных (нет WG-сессии?) —</td></tr>';
+        const gl = (gwc.logs || []).map(e => {
+            const d = new Date(e[0] * 1000);
+            return `<div><span class="t">${d.toLocaleTimeString('ru-RU')}</span>${e[1]}</div>`;
+        });
+        document.getElementById('gwc-logs').innerHTML =
+            gl.join('') || '<span class="t">—</span> логов шлюза нет';
+
+        // --- allowlist звезды (№ 63/65) ---
+        const al = gs.allowlist || [];
+        document.getElementById('al-body').innerHTML = al.length ?
+            al.map(a => `<tr><td>${a.name}</td><td><code>${a.fp}…</code></td></tr>`).join('') :
+            '<tr><td colspan="2" style="color:var(--muted)">— legacy: один пир GW —</td></tr>';
+
+        const evs = (gs.events || []).map(e => {
+            const d = new Date(e[0] * 1000);
+            return `<div><span class="t">${d.toLocaleTimeString('ru-RU')}</span>${e[1]}</div>`;
+        });
+        (emu && emu.events || []).forEach(e => {
+            const d = new Date(e[0] * 1000);
+            evs.push(`<div><span class="t">${d.toLocaleTimeString('ru-RU')}</span>[шлюз] ${e[1]}</div>`);
+        });
+        document.getElementById('log').innerHTML =
+            evs.join('') || '<span class="t">—</span> ожидание…';
+    } catch (e) { }
+}
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

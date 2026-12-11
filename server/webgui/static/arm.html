@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>АРМ инициализации — Криптошлюз Baikal</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .kv { display:flex; gap:8px; margin:4px 0; align-items:baseline; }
+  .kv .k { color:#7a8aa0; min-width:190px; font-size:12px; }
+  .kv .v { font-family:Consolas,monospace; font-size:13px; word-break:break-all; }
+  .fp { background:#eef3f8; border-radius:4px; padding:1px 6px; }
+  .switch { display:flex; align-items:center; gap:10px; margin:8px 0; }
+  .switch input { width:18px; height:18px; }
+  .switch label { font-size:13px; }
+  .hint { font-size:11px; color:#8a97a8; margin-top:2px; }
+  .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .btn.warn { background:#b8860b; }
+  .btn.danger { background:#a94442; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  pre.cfg { background:#0e1726; color:#cde3ff; padding:10px; border-radius:8px;
+            font-size:11px; max-height:220px; overflow:auto; }
+  .mode-banner { padding:8px 14px; border-radius:8px; font-size:13px; margin:10px 0; }
+  .mode-config { background:#e7f0ff; color:#155fa8; }
+  .mode-oper { background:#ffe9e9; color:#a94442; }
+  td.ok { color:#1f8a4c; }
+</style>
+</head>
+<body>
+<nav class="sidebar">
+    <div class="logo">КРИПТОШЛЮЗ BAIKAL</div>
+    <a class="nav-item" href="http://127.0.0.1:8082">Приёмник</a>
+    <a class="nav-item" href="http://127.0.0.1:8081">Сервер шлюза</a>
+    <a class="nav-item active" href="http://127.0.0.1:8080">АРМ инициализации</a>
+</nav>
+
+<main class="content">
+    <h1>АРМ инициализации</h1>
+    <div class="subtitle">Доверенный контур: ключи, конфигурация шлюза, перевод в боевой режим (11 шагов)</div>
+    <div id="mode-banner" class="mode-banner mode-config">Режим платы: CONFIG (dev_mode=true — конфиг-канал открыт)</div>
+
+    <div class="metrics">
+        <div class="metric blue">
+            <div class="m-title">Прогресс</div>
+            <div class="m-sub">шаг мастера</div>
+            <div class="m-value"><span id="m-step">0</span> <span class="m-unit">/ 11</span></div>
+        </div>
+        <div class="metric green">
+            <div class="m-title">WG-туннель</div>
+            <div class="m-sub">шлюз ↔ СШ</div>
+            <div class="m-value" id="m-wg" style="font-size:20px;">—</div>
+        </div>
+        <div class="metric blue">
+            <div class="m-title">Конфиг применён</div>
+            <div class="m-sub">CRC32</div>
+            <div class="m-value" id="m-crc" style="font-size:20px;">—</div>
+        </div>
+    </div>
+
+    <div class="panels">
+        <div class="panel">
+            <h2>Ключевые пары (wg_keys.json)</h2>
+            <div class="p-sub">прототип: обе пары в одном файле + cfg_mac_key (№ 43); в бою K_priv_GW не покидает МК</div>
+            <div class="kv"><span class="k">Отпечаток K_pub_GS (СШ)</span><span class="v fp" id="k-gs">—</span></div>
+            <div class="kv"><span class="k">Отпечаток K_pub_GW (шлюз)</span><span class="v fp" id="k-gw">—</span></div>
+            <div class="kv"><span class="k">Ключ имитовставки конфига</span><span class="v" id="k-mac">—</span></div>
+            <div class="btn-row">
+                <button class="btn warn" onclick="regenKeys()">Перегенерировать (шаги 1/6)</button>
+            </div>
+            <div class="hint">Внимание: после перегенерации перезапустите эмулятор и webgui — работающие сессии держат старые ключи.</div>
+        </div>
+
+        <div class="panel">
+            <h2>Участники</h2>
+            <div class="kv"><span class="k">Эмулятор шлюза (:8086)</span><span class="v" id="u-emu">—</span></div>
+            <div class="kv"><span class="k">Приём от источников</span><span class="v" id="u-emu-rx">—</span></div>
+            <div class="kv"><span class="k">СШ (:5010, принято)</span><span class="v" id="u-gs">—</span></div>
+            <div class="kv"><span class="k">СШ: WG-хендшейков ok</span><span class="v" id="u-gs-hs">—</span></div>
+            <div class="kv"><span class="k">Политика СШ</span><span class="v" id="u-gs-policy">—</span></div>
+        </div>
+    </div>
+    <div class="panels">
+        <div class="panel" style="grid-column:1/-1;">
+            <h2>GatewayConfig — конфигурация шлюза</h2>
+            <div class="p-sub">JSON-прототип protobuf (config_formats.md, поля 1–7 + mode 8–9 + crc32/cfg_mac № 43)</div>
+            <div class="switch">
+                <input type="checkbox" id="c-passthrough" checked>
+                <label for="c-passthrough"><b>passthrough_enabled</b> — прозрачный пропуск незашифрованного трафика (Этап 1). Выкл = только WG-туннель.</label>
+            </div>
+            <div class="switch">
+                <input type="checkbox" id="c-devmode" checked>
+                <label for="c-devmode"><b>dev_mode</b> — конфиг-канал остаётся открыт (разработка). Выкл = боевой режим, канал закрывается после применения.</label>
+            </div>
+            <div class="kv"><span class="k">Буфер RX Socket 0, КБ</span><span class="v"><select id="c-buf" style="font-size:13px;">
+                <option>1</option><option>2</option><option>4</option><option>8</option>
+                <option selected>14</option><option>16</option></select></span></div>
+            <div class="kv"><span class="k">WG rekey, с (0 = выкл)</span><span class="v"><input id="c-rekey" type="number" value="120" min="0" style="width:90px;"></span></div>
+            <div class="kv"><span class="k">Сервер шлюза (СШ)</span><span class="v" id="c-server">—</span></div>
+            <div class="btn-row">
+                <button class="btn" onclick="draftCfg()">1. Сформировать (шаг 3)</button>
+                <button class="btn" id="b-apply" onclick="applyCfg()">2. Применить к плате и СШ (шаги 4–5, 10)</button>
+                <button class="btn" onclick="allowlistPeer()">2а. K_pub_GW → allowlist СШ (шаг 9)</button>
+                <button class="btn danger" id="b-final" onclick="finalizeCfg(true)">3. Боевой режим (шаг 11)</button>
+                <button class="btn" onclick="finalizeCfg(false)">Боевой: dev=off, passthrough оставить</button>
+                <button class="btn" onclick="exportCfg()">Экспорт C-заголовка (eFlash)</button>
+            </div>
+            <div class="hint">Экспорт готовит образ конфига для eFlash-слота платы: cfg_mac проверяется МК до применения (№ 43).</div>
+            <pre class="cfg" id="cfg-view">— конфиг ещё не сформирован —</pre>
+        </div>
+    </div>
+
+    <div class="panels">
+        <div class="panel">
+            <h2>Мастер инициализации (11 шагов)</h2>
+            <div class="p-sub">автоматически: 1, 3–6, 10, 11 · вручную (кнопка): 2, 7, 8, 9</div>
+            <table>
+                <thead><tr><th>№</th><th>Шаг</th><th>Статус</th><th></th></tr></thead>
+                <tbody id="steps-body"></tbody>
+            </table>
+            <div class="btn-row">
+                <button class="btn" onclick="resetProgress()">Сбросить прогресс</button>
+            </div>
+        </div>
+        <div class="panel">
+            <h2>Журнал АРМ</h2>
+            <div class="event-log" id="history">—</div>
+        </div>
+    </div>
+</main>
+
+<script>
+const AUTO_STEPS = ['1','3','4','5','6','10','11'];
+
+async function api(path, body) {
+    const r = await fetch(path, body ? {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)} : {});
+    return {code: r.status, data: await r.json().catch(() => ({}))};
+}
+
+async function regenKeys() {
+    if (!confirm('Перегенерировать ключевые пары GS/GW? Старые сессии слетят.')) return;
+    const r = await api('/api/keys/generate', {confirm: true});
+    alert(r.data.ok ? 'Ключи перегенерированы. Перезапустите эмулятор и webgui.' : ('Ошибка: ' + r.data.error));
+    refresh();
+}
+
+function readForm() {
+    return {mode: {
+        passthrough_enabled: document.getElementById('c-passthrough').checked,
+        dev_mode: document.getElementById('c-devmode').checked},
+        board: {buffer_kb: parseInt(document.getElementById('c-buf').value),
+                wg_rekey_s: parseInt(document.getElementById('c-rekey').value || '0')}};
+}
+
+function fillForm(cfg) {
+    if (!cfg) return;
+    document.getElementById('c-passthrough').checked = cfg.mode.passthrough_enabled;
+    document.getElementById('c-devmode').checked = cfg.mode.dev_mode;
+    const sel = document.getElementById('c-buf');
+    [...sel.options].forEach(o => o.selected = (+o.value === +cfg.board.buffer_kb));
+    document.getElementById('c-rekey').value = cfg.board.wg_rekey_s;
+}
+
+async function draftCfg() {
+    const r = await api('/api/board-config', readForm());
+    if (r.data.ok) { alert('Конфиг сформирован, CRC32=' + r.data.crc32); refresh(); }
+    else alert('Ошибка валидации: ' + r.data.error);
+}
+
+async function applyCfg() {
+    const r = await api('/api/apply');
+    if (r.data.ok) { alert('Конфиг применён к плате и СШ (CRC32=' + r.data.crc32 + ')'); refresh(); }
+    else alert('Шлюз отклонил: ' + JSON.stringify(r.data));
+}
+
+async function allowlistPeer() {
+    const name = prompt('Имя шлюза для allowlist СШ (напр. gw-01):', 'gw-01');
+    if (name === null) return;
+    const r = await api('/api/arm/allowlist', {name: name});
+    if (r.data.ok) {
+        alert(r.data.added ?
+            ('K_pub_GW внесён в allowlist СШ (' + r.data.peer_name +
+             '); всего пиров: ' + r.data.peers) :
+            ('K_pub_GW уже в allowlist (' + r.data.peer_name + ')'));
+        refresh();
+    } else alert('Ошибка: ' + JSON.stringify(r.data));
+}
+
+async function finalizeCfg(strict) {
+    if (!confirm('Перевести плату в боевой режим? Конфиг-канал закроется (dev_mode=false).' +
+                 (strict ? '\nТакже будет ВЫКЛЮЧЕН passthrough: только WG-туннель.' : ''))) return;
+    const r = await api('/api/finalize', {strict_passthrough: strict});
+    if (r.data.ok) { alert('Готово: OPERATIONAL (CRC32=' + r.data.crc32 + '). Конфиг-канал закрыт.'); refresh(); }
+    else alert('Ошибка: ' + JSON.stringify(r.data));
+}
+
+function exportCfg() { window.open('/api/export-cfg', '_blank'); }
+
+async function markStep(n) { await api('/api/step', {step: n}); refresh(); }
+
+async function resetProgress() {
+    if (!confirm('Сбросить прогресс мастера?')) return;
+    await api('/api/reset-progress', {});
+    refresh();
+}
+function render(s) {
+    const arm = s.arm || {};
+    const emu = s.emu || {};
+    const pol = emu.policy || {};
+    const oper = pol.dev_mode === false;
+    const b = document.getElementById('mode-banner');
+    b.className = 'mode-banner ' + (oper ? 'mode-oper' : 'mode-config');
+    b.textContent = oper
+        ? 'Режим платы: OPERATIONAL (dev_mode=false — конфиг-канал ЗАКРЫТ). Возврат в CONFIG: правка board_config.json + рестарт эмулятора (сервисная процедура).'
+        : 'Режим платы: CONFIG (dev_mode=true — конфиг-канал открыт)';
+    document.getElementById('m-step').textContent = arm.step || 0;
+    const wg = emu.wg || null;
+    document.getElementById('m-wg').textContent =
+        wg ? (wg.active ? 'активен #' + wg.sessions : (wg.pending_hs ? 'хендшейк…' : 'нет')) : '—';
+    document.getElementById('m-crc').textContent = pol.config_crc32 || '—';
+    const keys = s.keys || {};
+    document.getElementById('k-gs').textContent = keys.gs ? keys.gs.fp : '—';
+    document.getElementById('k-gw').textContent = keys.gw ? keys.gw.fp : '—';
+    document.getElementById('k-mac').textContent = s.cfg_mac_ok ? 'есть (wg_keys.json)' : '—';
+    document.getElementById('u-emu').textContent =
+        emu.running ? ('работает, ' + emu.fw) : 'не запущен';
+    document.getElementById('u-emu-rx').textContent =
+        emu.rx != null ? (emu.rx + ' дат / ' + (emu.bitrate_kbps || 0) + ' кбит/с, drop=' + emu.drop) : '—';
+    const gs = s.gs || {};
+    document.getElementById('u-gs').textContent = gs.rx != null ? gs.rx + ' дат' : '—';
+    document.getElementById('u-gs-hs').textContent =
+        gs.crypto ? (gs.crypto.hs_ok + ' ok / ' + gs.crypto.hs_fail + ' fail') : '—';
+    document.getElementById('u-gs-policy').textContent = gs.policy ?
+        ('passthrough=' + gs.policy.passthrough_enabled + ', plain_dropped=' + gs.policy.plain_dropped) : '—';
+    if (s.board_config_full) fillForm(s.board_config_full);
+    document.getElementById('cfg-view').textContent =
+        s.board_config_full ? JSON.stringify(s.board_config_full, null, 2) : '— конфиг ещё не сформирован —';
+    const done = arm.done || {};
+    document.getElementById('steps-body').innerHTML = s.steps.map((t, i) => {
+        const n = String(i + 1);
+        const isDone = !!done[n];
+        const badge = isDone
+            ? '<span class="badge green"><span class="dot"></span>выполнен</span>'
+            : '<span class="badge gray">ожидает</span>';
+        const btn = (!isDone && !AUTO_STEPS.includes(n))
+            ? `<button class="btn" style="padding:2px 10px;font-size:11px;" onclick="markStep(${n})">отметить</button>` : '';
+        return `<tr><td class="${isDone ? 'ok' : ''}">${n}</td><td>${t}</td><td>${badge}</td><td>${btn}</td></tr>`;
+    }).join('');
+    const hist = (arm.history || []).slice(-14).reverse();
+    document.getElementById('history').innerHTML = hist.length
+        ? hist.map(h => '<div>' + new Date(h.t * 1000).toLocaleTimeString() + ' — ' + h.event + '</div>').join('')
+        : '—';
+}
+
+async function refresh() {
+    try { render(await (await fetch('/api/state')).json()); } catch (e) {}
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
+
+

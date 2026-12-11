@@ -1,0 +1,61 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build EVU-LI-2.1 Firmware",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/firmware",
+        "env": {
+          "PATH": "${workspaceFolder}\\SDK\\Tools\\toolchain\\xpack-windows-build-tools\\bin;${workspaceFolder}\\SDK\\Tools\\toolchain\\riscv32-none-elf\\bin;${env:PATH}"
+        }
+      },
+      "command": "make",
+      "args": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$gcc"],
+      "detail": "Сборка прошивки криптошлюза для платы EVU-LI-2.1 (BE-U1000) штатным тулчейном SDK"
+    },
+    {
+      "label": "Flash EVU-LI-2.1 (DFU eFlash)",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/firmware",
+        "env": {
+          "PATH": "${workspaceFolder}\\SDK\\Tools\\toolchain\\xpack-windows-build-tools\\bin;${workspaceFolder}\\SDK\\Tools\\toolchain\\riscv32-none-elf\\bin;${env:PATH}"
+        }
+      },
+      "command": "dfu-util",
+      "args": [
+        "--alt",
+        "2",
+        "--download",
+        "output/debug/baikal_cryptogateway.bin"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": [],
+      "detail": "Прошивка бинарника в eFlash контроллера BE-U1000 по USB DFU и запуск"
+    },
+    {
+      "label": "Clean EVU-LI-2.1 Firmware",
+      "type": "shell",
+      "options": {
+        "cwd": "${workspaceFolder}/firmware",
+        "env": {
+          "PATH": "${workspaceFolder}\\SDK\\Tools\\toolchain\\xpack-windows-build-tools\\bin;${workspaceFolder}\\SDK\\Tools\\toolchain\\riscv32-none-elf\\bin;${env:PATH}"
+        }
+      },
+      "command": "make",
+      "args": ["clean"],
+      "group": "none",
+      "problemMatcher": [],
+      "detail": "Очистка артефактов сборки"
+    }
+  ]
+}

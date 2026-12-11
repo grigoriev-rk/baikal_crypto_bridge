@@ -1,0 +1,211 @@
+/* style.css — общий стиль панели «Криптошлюз Baikal» (референс: Рутокен CLM) */
+:root {
+    --accent: #e21a1a;          /* красный Рутокен */
+    --accent-dark: #b31515;
+    --bg: #f0f2f5;
+    --card: #ffffff;
+    --text: #1c2333;
+    --muted: #7a8299;
+    --green: #21a453;
+    --green-bg: #e3f5eb;
+    --yellow: #e6a817;
+    --yellow-bg: #fdf3dd;
+    --red: #d64545;
+    --red-bg: #fbe4e4;
+    --blue: #2563c9;
+    --blue-bg: #e6eefb;
+    --gray-bg: #e9ebef;
+    --sidebar: #ffffff;
+    --radius: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Боковое меню */
+.sidebar {
+    width: 240px;
+    background: var(--sidebar);
+    padding: 20px 14px;
+    flex-shrink: 0;
+    border-right: 1px solid #e3e5ea;
+}
+.logo {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: .5px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    text-align: center;
+    margin-bottom: 26px;
+}
+.nav-item {
+    display: block;
+    padding: 11px 14px;
+    border-radius: 8px;
+    color: var(--text);
+    text-decoration: none;
+    margin-bottom: 4px;
+    font-size: 15px;
+}
+.nav-item:hover { background: var(--gray-bg); }
+.nav-item.active { background: var(--gray-bg); font-weight: 600; }
+
+/* Окно видео (панель приёмника) */
+.video-window {
+    position: relative;
+    background: #0b0e14;
+    border-radius: var(--radius);
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    max-height: 480px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 12px 0;
+}
+.video-window img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    background: #000;
+}
+.video-placeholder {
+    color: #556077;
+    text-align: center;
+    font-size: 15px;
+}
+.vp-icon {
+    font-size: 44px;
+    margin-bottom: 10px;
+    color: #3a4459;
+}
+.video-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.btn {
+    border: 1px solid #d7dae0;
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn:hover { background: var(--gray-bg); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-dark); }
+
+/* Контент */
+.content { flex: 1; padding: 26px 32px; }
+h1 { font-size: 26px; margin-bottom: 4px; }
+.subtitle { color: var(--muted); margin-bottom: 22px; font-size: 14px; }
+
+/* Карточки-метрики */
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+    margin-bottom: 22px;
+}
+.metric {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    border-top: 3px solid var(--gray-bg);
+}
+.metric.blue   { border-top-color: var(--blue); }
+.metric.green  { border-top-color: var(--green); }
+.metric.red    { border-top-color: var(--red); }
+.metric.yellow { border-top-color: var(--yellow); }
+.metric .m-title { font-size: 14px; }
+.metric .m-sub   { font-size: 12px; color: var(--muted); margin: 2px 0 10px; }
+.metric .m-value { font-size: 32px; font-weight: 700; }
+.metric .m-unit  { font-size: 14px; color: var(--muted); font-weight: 400; }
+
+/* Панели */
+.panels { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+.panel {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+}
+.panel h2 { font-size: 16px; margin-bottom: 12px; }
+.panel .p-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+
+/* Таблица */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #eef0f3; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+
+/* Бейджи статуса */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.badge.green  { background: var(--green-bg);  color: var(--green); }
+.badge.yellow { background: var(--yellow-bg); color: var(--yellow); }
+.badge.red    { background: var(--red-bg);    color: var(--red); }
+.badge.blue   { background: var(--blue-bg);   color: var(--blue); }
+.badge.gray   { background: var(--gray-bg);   color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+/* Список статусов (как «Статусы сертификатов» справа) */
+.status-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--card);
+    border: 1px solid #eef0f3;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+}
+.status-row .cnt { font-weight: 700; font-size: 16px; }
+.status-row .lbl { display: flex; align-items: center; gap: 8px; }
+
+/* Журнал событий */
+.event-log {
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    max-height: 320px;
+    overflow-y: auto;
+    background: #fafbfc;
+    border: 1px solid #eef0f3;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+.event-log .t { color: var(--muted); margin-right: 8px; }
+
+/* Прогресс-бар */
+.progress {
+    height: 10px;
+    background: var(--gray-bg);
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 10px 0;
+}
+.progress .bar { height: 100%; background: var(--green); border-radius: 6px; transition: width .4s; }
+
+@media (max-width: 980px) {
+    .panels { grid-template-columns: 1fr; }
+    .sidebar { width: 190px; }
+}

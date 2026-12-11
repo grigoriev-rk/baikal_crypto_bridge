@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Приёмник — Криптошлюз Baikal</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav class="sidebar">
+    <div class="logo">КРИПТОШЛЮЗ BAIKAL</div>
+    <a class="nav-item active" href="http://127.0.0.1:8082">Приёмник</a>
+    <a class="nav-item" href="http://127.0.0.1:8081">Сервер шлюза</a>
+    <a class="nav-item" href="http://127.0.0.1:8080">АРМ инициализации</a>
+</nav>
+
+<main class="content">
+    <h1>Приёмник</h1>
+    <div class="subtitle">Прием видеопотока от криптошлюза Baikal BE-U1000 (UDP) · порт <span id="port">5006</span></div>
+
+    <div class="metrics">
+        <div class="metric blue">
+            <div class="m-title">Принято пакетов</div>
+            <div class="m-sub">за окно 2 с / всего</div>
+            <div class="m-value"><span id="m-pkts">0</span></div>
+            <div class="m-sub">всего: <span id="m-total">0</span></div>
+        </div>
+        <div class="metric green">
+            <div class="m-title">Битрейт</div>
+            <div class="m-sub">текущий входящий поток</div>
+            <div class="m-value"><span id="m-kbps">0.0</span> <span class="m-unit">Кбит/с</span></div>
+            <div class="m-sub">источник: <span id="m-src">-</span></div>
+        </div>
+        <div class="metric" id="m-loss-card">
+            <div class="m-title">Потери (окно <span id="m-wins">10</span> с)</div>
+            <div class="m-sub" id="metric-mode-sub">текущее качество доставки</div>
+            <div class="m-value"><span id="m-loss">0.00</span><span class="m-unit">%</span></div>
+            <div class="m-sub">за сессию: <span id="m-loss-sess">—</span> · потеряно: <span id="m-lostn">0</span></div>
+        </div>
+        <div class="metric" id="m-state-card">
+            <div class="m-title">Состояние приёма</div>
+            <div class="m-sub">аптайм сессии</div>
+            <div class="m-value"><span id="m-state">запуск</span></div>
+            <div class="m-sub">uptime: <span id="m-uptime">0</span> с</div>
+        </div>
+    </div>
+
+    <div class="panel" id="video-panel">
+        <h2>Видеопоток</h2>
+        <div class="p-sub">MJPEG-отображение принятого потока (ffmpeg-транскод, задержка ~0,3–1 с) · порт <span id="v-tap">5007</span></div>
+        <div class="video-window" id="video-window">
+            <img id="video-frame" alt="видео" hidden>
+            <div class="video-placeholder" id="video-placeholder">
+                <div class="vp-icon">▶</div>
+                <div>видео остановлено</div>
+                <div class="p-sub">нажмите «Показать видео»</div>
+            </div>
+        </div>
+        <div class="video-controls">
+            <button class="btn primary" id="video-toggle" onclick="toggleVideo()">Показать видео</button>
+            <span class="badge" id="v-status">ffmpeg: —</span>
+            <span class="p-sub" style="margin-left:auto;" id="v-fps">кадров: —</span>
+        </div>
+    </div>
+
+    <div class="panels">
+        <div class="panel">
+            <h2>Журнал событий</h2>
+            <div class="p-sub">запуск/остановка приёма, предупреждения о формате потока</div>
+            <div class="event-log" id="events"><span class="t">—</span> ожидание событий…</div>
+        </div>
+        <div class="panel">
+            <h2>Качество доставки</h2>
+            <div class="p-sub">скользящее окно 10 с (после прогрева 5 с) ·
+                <a href="#" id="reset-link" style="color:var(--blue)">сбросить счётчики</a></div>
+            <div style="text-align:center; margin: 18px 0;">
+                <div style="font-size:46px; font-weight:700;" id="deliver-pct">—</div>
+                <div class="p-sub">доставлено</div>
+            </div>
+            <div class="progress"><div class="bar" id="deliver-bar" style="width:0%"></div></div>
+            <div class="status-list" style="margin-top:14px;">
+                <div class="status-row"><span class="lbl"><span class="dot" style="color:var(--green)"></span>Счетчик активен</span><span class="cnt" id="guard">—</span></div>
+                <div class="status-row"><span class="lbl"><span class="dot" style="color:var(--blue)"></span>Дамп в файл</span><span class="cnt" id="dump">выкл</span></div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script>
+function fmt(n, d) { return n == null ? '—' : Number(n).toFixed(d == null ? 0 : d); }
+async function refresh() {
+    try {
+        const r = await fetch('/api/stats');
+        const s = await r.json();
+        document.getElementById('m-pkts').textContent   = s.interval_packets;
+        document.getElementById('m-total').textContent  = s.received_total;
+        document.getElementById('m-kbps').textContent   = fmt(s.bitrate_kbps, 1);
+        document.getElementById('m-src').textContent    = s.last_source;
+        if (s.loss_pct != null) {
+            document.getElementById('m-loss').textContent = fmt(s.loss_pct, 2);
+            document.getElementById('m-loss-card').style.borderTopColor =
+                s.loss_pct == 0 ? 'var(--green)' : (s.loss_pct < 2 ? 'var(--yellow)' : 'var(--red)');
+        } else {
+            document.getElementById('m-loss').textContent = 'н/д';
+        }
+        const lossCard = document.getElementById('m-loss-card');
+        if (s.metric_mode === 'ts_cc' && s.window_delivery_pct != null) {
+            // главная метрика — СКОЛЬЗЯЩЕЕ ОКНО: текущее качество без
+            // стартового всплеска муксера (грабль № 32)
+            const wloss = 100 - s.window_delivery_pct;
+            document.getElementById('m-loss').textContent =
+                s.warmup_active ? 'прогрев' : fmt(wloss, 2);
+            document.getElementById('m-loss-sess').textContent =
+                (s.delivery_pct == null ? '—' : fmt(s.delivery_pct, 2) + '%');
+            document.getElementById('m-lostn').textContent =
+                fmt(s.window_lost) + ' (всего ' + fmt(s.lost_total) + ')';
+            lossCard.style.background =
+                s.warmup_active ? 'var(--yellow-bg)' :
+                (wloss < 0.1 ? 'var(--green-bg)' :
+                 (wloss < 2 ? 'var(--yellow-bg)' : 'var(--red-bg)'));
+        } else if (s.delivery_pct != null) {
+            document.getElementById('m-loss').textContent =
+                fmt(100 - s.delivery_pct, 2);
+            document.getElementById('m-loss-sess').textContent = fmt(s.delivery_pct, 2) + '%';
+            document.getElementById('m-lostn').textContent = fmt(s.lost_total);
+            lossCard.style.background = '';
+        } else {
+            document.getElementById('m-loss').textContent = 'н/д';
+            document.getElementById('m-loss-sess').textContent = '—';
+            document.getElementById('m-lostn').textContent = fmt(s.lost_total);
+            lossCard.style.background = '';
+        }
+        document.getElementById('m-state').textContent = s.listening ? 'слушает' : 'остановлен';
+        document.getElementById('m-uptime').textContent = fmt(s.uptime_s, 0);
+        document.getElementById('port').textContent    = s.port;
+        document.getElementById('guard').textContent   = s.seq_guard_active ? 'да' : 'нет';
+        document.getElementById('dump').textContent    = s.dump_path ? fmt(s.dump_bytes, 0) + ' Б' : 'выкл';
+        // большая цифра — качество СКОЛЬЗЯЩЕГО ОКНА (текущее качество)
+        const wpct = s.window_delivery_pct;
+        document.getElementById('deliver-pct').textContent =
+            wpct == null ? '—' : (s.warmup_active ? 'прогрев' : fmt(wpct, 2) + '%');
+        document.getElementById('deliver-bar').style.width =
+            (wpct == null ? 0 : wpct) + '%';
+        const el = document.getElementById('events');
+        el.innerHTML = s.events.map(e => {
+            const d = new Date(e[0] * 1000);
+            const hh = d.toLocaleTimeString('ru-RU');
+            return `<div><span class="t">${hh}</span>${e[1]}</div>`;
+        }).join('') || '<span class="t">—</span> ожидание событий…';
+    } catch (e) { /* сервер недоступен — оставляем старые значения */ }
+}
+refresh();
+setInterval(refresh, 1000);
+document.getElementById('reset-link').addEventListener('click', async (e) => {
+    e.preventDefault();
+    try { await fetch('/api/reset', { method: 'POST' }); } catch (err) {}
+    refresh();
+});
+
+/* ---------- окно видео ---------- */
+let videoOn = false;
+let lastFrameSeen = null;   // время последнего замеченного нового кадра
+let lastFramesCount = -1;
+
+function reconnectVideo() {
+    const img = document.getElementById('video-frame');
+    // переподключение зрителя: сервер после правки № 33 перезапустит ffmpeg
+    img.src = '/video/mjpeg?ts=' + Date.now();
+}
+
+document.getElementById('video-frame').addEventListener('error', () => {
+    // обрыв потока (EOF/смерть транскодера) — переподключаемся через 2 с
+    if (videoOn) setTimeout(reconnectVideo, 2000);
+});
+
+function toggleVideo() {
+    const img = document.getElementById('video-frame');
+    const ph  = document.getElementById('video-placeholder');
+    const btn = document.getElementById('video-toggle');
+    if (videoOn) {
+        videoOn = false;
+        img.hidden = true;
+        img.src = '';
+        ph.hidden = false;
+        btn.textContent = 'Показать видео';
+        btn.classList.add('primary');
+        document.getElementById('v-status').textContent = 'ffmpeg: остановлен';
+        document.getElementById('v-fps').textContent = 'кадров: —';
+    } else {
+        videoOn = true;
+        ph.hidden = true;
+        img.hidden = false;
+        img.src = '/video/mjpeg?ts=' + Date.now();  // ts: обход кэша
+        btn.textContent = 'Остановить видео';
+        btn.classList.remove('primary');
+    }
+}
+
+async function refreshVideo() {
+    if (!videoOn) return;
+    try {
+        const r = await fetch('/api/video');
+        const v = await r.json();
+        const st = document.getElementById('v-status');
+        if (!v.ffmpeg_found) {
+            st.textContent = 'ffmpeg не найден';
+            st.style.background = 'var(--red)';
+        } else if (v.running) {
+            st.textContent = 'ffmpeg: работает';
+            st.style.background = 'var(--green)';
+            document.getElementById('v-fps').textContent =
+                'кадров: ' + v.frames + (v.last_frame_age_s != null ? ' · ' + Math.round(v.last_frame_age_s) + ' с назад' : '');
+            // зависание кадра (транскодер жив, но кадры не идут) — reconnect
+            if (v.frames !== lastFramesCount) {
+                lastFramesCount = v.frames;
+                lastFrameSeen = Date.now();
+            } else if (lastFrameSeen && Date.now() - lastFrameSeen > 12000) {
+                lastFrameSeen = Date.now();   // чтобы не зациклиться
+                reconnectVideo();
+            }
+        } else {
+            st.textContent = 'ffmpeg: ожидание' + (v.error ? ' · ' + v.error : '');
+            st.style.background = 'var(--yellow)';
+            // сервер сам перезапустит ffmpeg при новом подключении зрителя
+            lastFramesCount = -1;
+            reconnectVideo();
+        }
+    } catch (e) {}
+}
+setInterval(refreshVideo, 2000);
+</script>
+</body>
+</html>
